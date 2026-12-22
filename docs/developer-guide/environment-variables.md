@@ -34,7 +34,9 @@
 | `INDEXER_CONFIRMATION_DEPTH`             | Backend only       | Reorg buffer; ledgers behind tip (0=off)                  | `3`                                                  |
 | `INDEXER_MAX_LEDGER_LAG`                 | Backend only       | Ledger lag that fails `/ready` once sustained (0=off)     | `100`                                                |
 | `INDEXER_LAG_SUSTAIN_SECONDS`            | Backend only       | Seconds lag must stay above the max before `/ready` fails | `60`                                                 |
+| `APP_ENV`                                | Backend only       | Only `development`/`dev`/`test`/`local` may auto-generate secrets | `production`                                         |
 | `JWT_SECRET`                             | Backend only       | Secret for JWT signing                                    | `your-secret-here`                                   |
+| `ALLOW_GENERATED_SECRETS`                | Backend only       | Opt-in to random secrets for any other `APP_ENV`          | `false`                                              |
 | `JWT_EXPIRY_HOURS`                       | Backend only       | JWT token expiry                                          | `24`                                                 |
 | `ALLOWED_ORIGINS`                        | Backend only       | Allowed CORS origins for the indexer API                  | `https://trustrove.vercel.app,http://localhost:3000` |
 | `TRUSTTROVE_PUBLIC_KEY`                  | CLI                | Stellar public key for CLI simulations                    | `GABC...`                                            |
@@ -43,6 +45,8 @@
 | `TRUSTTROVE_NETWORK_PASSPHRASE`          | CLI                | Network passphrase override for CLI                       | `Test SDF Network ; September 2015`                  |
 | `SIGNER_PUBLIC_KEY`                      | Examples           | Public key for `sdk-quickstart`                           | `GD4D...`                                            |
 | `FRIENDBOT_URL`                          | Examples           | Friendbot URL for `sdk-quickstart`                        | `https://friendbot.stellar.org`                      |
+
+> **Note:** `JWT_SECRET` and `SERVER_SEED` are only auto-generated when `APP_ENV` is unset, `development`, `dev`, `test` or `local`. Any other value (`production`, `prod`, `staging`, `mainnet`, a typo) fails at startup until both are set, so a deployment cannot silently rotate its signing keys on restart. Set `ALLOW_GENERATED_SECRETS=true` only for a throwaway environment.
 
 > **Note:** `CSP_ENFORCE` is read by the web app's middleware at request time, so it takes effect on restart or redeploy without a rebuild. See [Security Headers](security-headers.md).
 

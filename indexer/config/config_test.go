@@ -9,6 +9,7 @@ import (
 
 var configEnvNames = []string{
 	"APP_ENV",
+	"ALLOW_GENERATED_SECRETS",
 	"STELLAR_NETWORK",
 	"HORIZON_URL",
 	"SOROBAN_RPC_URL",
@@ -237,5 +238,72 @@ func TestLoadConfig(t *testing.T) {
 			}
 			tt.check(t, cfg)
 		})
+	}
+}
+
+func TestLoadConfigGeneratedSecretsFailClosed(t *testing.T) {
+	tests := []struct {
+		name          string
+		appEnv        string
+		allowOverride string
+		wantGenerated bool
+	}{
+		{name: "unset defaults to development", appEnv: "", wantGenerated: true},
+		{name: "development", appEnv: "development", wantGenerated: true},
+		{name: "dev", appEnv: "dev", wantGenerated: true},
+		{name: "test", appEnv: "test", wantGenerated: true},
+		{name: "local with spacing and case", appEnv: "  Local ", wantGenerated: true},
+		{name: "production", appEnv: "production"},
+		{name: "prod", appEnv: "prod"},
+		{name: "staging", appEnv: "staging"},
+		{name: "mainnet", appEnv: "mainnet"},
+		{name: "typo", appEnv: "developement"},
+		{name: "staging with explicit override", appEnv: "staging", allowOverride: "true", wantGenerated: true},
+		{name: "staging with override off", appEnv: "staging", allowOverride: "false"},
+		{name: "staging with invalid override", appEnv: "staging", allowOverride: "yes please"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := requiredConfigEnv()
+			env["APP_ENV"] = tt.appEnv
+			env["ALLOW_GENERATED_SECRETS"] = tt.allowOverride
+			setConfigEnv(t, env)
+
+			cfg, err := LoadConfig()
+			if !tt.wantGenerated {
+				if err == nil {
+					t.Fatalf("LoadConfig succeeded for APP_ENV=%q without secrets; want an error", tt.appEnv)
+				}
+				for _, name := range []string{"JWT_SECRET", "SERVER_SEED"} {
+					if !strings.Contains(err.Error(), name) {
+						t.Errorf("error %q does not name %s", err, name)
+					}
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("LoadConfig: %v", err)
+			}
+			if !cfg.JWTSecretGenerated || !cfg.ServerSeedGenerated {
+				t.Errorf("generated = (%v, %v); want both secrets generated", cfg.JWTSecretGenerated, cfg.ServerSeedGenerated)
+			}
+		})
+	}
+}
+
+func TestLoadConfigStagingWithSecrets(t *testing.T) {
+	env := requiredConfigEnv()
+	env["APP_ENV"] = "staging"
+	env["JWT_SECRET"] = "configured-secret"
+	env["SERVER_SEED"] = "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"
+	setConfigEnv(t, env)
+
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	if cfg.JWTSecretGenerated || cfg.ServerSeedGenerated || cfg.JWTSecret != "configured-secret" {
+		t.Errorf("staging config = (%q, %v, %v); want configured secrets", cfg.JWTSecret, cfg.JWTSecretGenerated, cfg.ServerSeedGenerated)
 	}
 }

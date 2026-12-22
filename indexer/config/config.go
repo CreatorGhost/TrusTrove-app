@@ -51,6 +51,29 @@ type Config struct {
 	MetricsToken             string
 }
 
+// localAppEnvs are the APP_ENV values that may run with auto-generated
+// JWT_SECRET and SERVER_SEED. Every other value (production, prod, staging,
+// mainnet, a typo, ...) must provide both secrets, so a misnamed deployment
+// fails at startup instead of rotating its keys on every restart.
+var localAppEnvs = map[string]bool{
+	"development": true,
+	"dev":         true,
+	"test":        true,
+	"local":       true,
+}
+
+// allowsGeneratedSecrets reports whether LoadConfig may generate JWT_SECRET
+// and SERVER_SEED for appEnv (already lower-cased and trimmed).
+// ALLOW_GENERATED_SECRETS=true is an explicit opt-in for other environments,
+// such as an ephemeral preview deployment.
+func allowsGeneratedSecrets(appEnv string) bool {
+	if localAppEnvs[appEnv] {
+		return true
+	}
+	allow, err := strconv.ParseBool(strings.TrimSpace(os.Getenv("ALLOW_GENERATED_SECRETS")))
+	return err == nil && allow
+}
+
 func LoadConfig() (*Config, error) {
 	// Try loading from parent directories or current directory
 	envPaths := []string{"../.env.local", "../.env", ".env.local", ".env"}
@@ -76,11 +99,12 @@ func LoadConfig() (*Config, error) {
 	if appEnv == "" {
 		appEnv = "development"
 	}
+	allowGenerated := allowsGeneratedSecrets(appEnv)
 
 	jwtSecret := strings.TrimSpace(os.Getenv("JWT_SECRET"))
 	jwtSecretGenerated := false
 	if jwtSecret == "" {
-		if appEnv == "production" {
+		if !allowGenerated {
 			missing = append(missing, "JWT_SECRET")
 		} else {
 			b := make([]byte, 32)
@@ -95,7 +119,7 @@ func LoadConfig() (*Config, error) {
 	serverSeed := strings.TrimSpace(os.Getenv("SERVER_SEED"))
 	serverSeedGenerated := false
 	if serverSeed == "" {
-		if appEnv == "production" {
+		if !allowGenerated {
 			missing = append(missing, "SERVER_SEED")
 		} else {
 			kp, err := keypair.Random()

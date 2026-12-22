@@ -75,6 +75,34 @@ const signTransactionCompat = signTransactionFn as (
   },
 ) => Promise<string>;
 
+/** Network names understood by Freighter's `signTransaction`. */
+export type FreighterNetwork =
+  "PUBLIC" | "TESTNET" | "FUTURENET" | "STANDALONE";
+
+const FREIGHTER_NETWORKS: Readonly<Record<string, FreighterNetwork>> = {
+  [Networks.PUBLIC]: "PUBLIC",
+  [Networks.TESTNET]: "TESTNET",
+  [Networks.FUTURENET]: "FUTURENET",
+  [Networks.STANDALONE]: "STANDALONE",
+};
+
+/**
+ * Map a network passphrase to the network name Freighter expects.
+ *
+ * Returns `undefined` for a custom passphrase, so callers pass only
+ * `networkPassphrase` instead of a wrong label such as `TESTNET`.
+ */
+export function freighterNetworkFor(
+  networkPassphrase: string,
+): FreighterNetwork | undefined {
+  return Object.prototype.hasOwnProperty.call(
+    FREIGHTER_NETWORKS,
+    networkPassphrase,
+  )
+    ? FREIGHTER_NETWORKS[networkPassphrase]
+    : undefined;
+}
+
 export class TransactionTimeoutError extends Error {
   readonly txHash: string;
 
@@ -531,9 +559,9 @@ export class BaseContractClient {
     if (rpc.Api.isSimulationError(sim))
       throw new SimulationError(method, sim.error);
     const prepared = await withRetry(() => server.prepareTransaction(tx));
+    const network = freighterNetworkFor(config.networkPassphrase);
     const signed = await signTransactionCompat(prepared.toXDR(), {
-      network:
-        config.networkPassphrase === Networks.PUBLIC ? "PUBLIC" : "TESTNET",
+      ...(network ? { network } : {}),
       networkPassphrase: config.networkPassphrase,
       accountToSign: publicKey,
     });
